@@ -4,6 +4,10 @@ atributos), no para resolver: el diseño del algoritmo es nuestro.
 
 from __future__ import annotations
 
+import math
+import random
+import time
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
 import networkx as nx
@@ -39,10 +43,55 @@ def max_flow(G: nx.Graph, source, sink, capacity: str = "diameter") -> tuple[flo
     """Edmonds-Karp sobre tuberías NO dirigidas.  DUEÑO: Jorge.
 
     Regresa (valor, flujo) con flujo[(u, v)] = cantidad que va de u a v (> 0).
-    Referencia: MaxFlow/max_flow.cpp, corrigiendo que una tubería no dirigida
-    tiene capacidad en ambos sentidos (el .cpp pone graph[v][u] = 0). O(V E^2).
+    Cada tubería arranca con capacidad residual completa en los dos sentidos, así que
+    un camino puede usarla de regreso aunque otro ya la haya usado de ida. O(V E^2).
     """
-    raise NotImplementedError("max_flow: pendiente (Jorge)")
+    residual: dict[tuple, float] = defaultdict(float)
+    adj: dict = defaultdict(set)
+    for u, v, data in G.edges(data=True):
+        c = float(data[capacity])
+        residual[(u, v)] += c
+        residual[(v, u)] += c
+        adj[u].add(v)
+        adj[v].add(u)
+    original = dict(residual)
+
+    def augmenting_path() -> list | None:
+        parent = {source: None}
+        queue = deque([source])
+        while queue:
+            u = queue.popleft()
+            if u == sink:
+                break
+            for v in adj[u]:
+                if v not in parent and residual[(u, v)] > 0:
+                    parent[v] = u
+                    queue.append(v)
+        if sink not in parent:
+            return None
+        return path_to(parent, sink)
+
+    total = 0.0
+    while (path := augmenting_path()) is not None:
+        hops = list(zip(path, path[1:], strict=False))
+        bottleneck = min(residual[(a, b)] for a, b in hops)
+        for a, b in hops:
+            residual[(a, b)] -= bottleneck
+            residual[(b, a)] += bottleneck
+        total += bottleneck
+
+    flow: dict[tuple, float] = {}
+    seen = set()
+    for (u, v) in original:
+        if (u, v) in seen or (v, u) in seen:
+            continue
+        seen.add((u, v))
+        net = original[(u, v)] - residual[(u, v)]
+        if net > 1e-9:
+            flow[(u, v)] = net
+        elif net < -1e-9:
+            flow[(v, u)] = -net
+    return total, flow
 
 
 @dataclass
@@ -55,7 +104,79 @@ class Tour:
 def solve_tour(G: nx.Graph, start, dist: dict | None = None, budget_s: float = 5, seed: int = 7) -> Tour:
     """Ruta que visita todos los nodos desde start y regresa.  DUEÑO: Jorge.
 
-    TSP sobre all_pairs: vecino más cercano -> 2-opt -> Or-opt -> búsqueda local
-    iterada con tiempo límite y semilla. Cada salto se expande a tuberías reales.
+    Recocido simulado (simulated annealing) sobre el orden de visita:
+
+        S = solución inicial aleatoria; SBest = S; temp = temperatura
+        mientras quede presupuesto:
+            S' = vecino aleatorio de S                  
+            aceptar S' si es mejor, o con prob. exp(-delta/temp) si no
+            enfriar temp
+            si S' es mejor que SBest, SBest = S'
+        regresar SBest
+
+    El vecino aleatorio invierte un tramo del orden
+    entre dos paradas elegidas al azar. `temp` arranca en la longitud promedio
+    de un tramo de la solución inicial y se enfría linealmente hasta agotar
+    `budget_s`. Al final, cada salto entre dos paradas de SBest se expande a
+    las tuberías reales del camino más corto entre ellas (puede repetir
+    tuberías: no es un recorrido simple).
     """
-    raise NotImplementedError("solve_tour: pendiente (Jorge)")
+    nodes = list(G.nodes)
+    if len(nodes) == 1:
+        return Tour(walk=[start], legs=[], total=0.0)
+
+    parents = {}
+    computed_dist = {}
+    for n in nodes:
+        d, parent, _ = dijkstra(G, [n])
+        computed_dist[n] = d
+        parents[n] = parent
+    if dist is None:
+        dist = computed_dist
+
+    rng = random.Random(seed)
+    others = [n for n in nodes if n != start]
+
+    def tour_length(order: list) -> float:
+        return sum(dist[order[i]][order[i + 1]] for i in range(len(order) - 1))
+
+    def random_neighbor(order: list) -> list:
+        """Vecino aleatorio: invierte un tramo interior elegido al azar."""
+        n = len(order)
+        if n < 4:
+            return order[:]
+        i, j = sorted(rng.sample(range(1, n - 1), 2))
+        neighbor = order[:]
+        neighbor[i:j + 1] = reversed(neighbor[i:j + 1])
+        return neighbor
+
+    S = [start, *rng.sample(others, len(others)), start]
+    s_len = tour_length(S)
+    best, best_len = S, s_len
+
+    start_time = time.monotonic()
+    deadline = start_time + budget_s
+    temp0 = max(s_len / max(len(S) - 1, 1), 1e-9)  # longitud promedio de un tramo
+
+    while time.monotonic() < deadline:
+        elapsed_fraction = (time.monotonic() - start_time) / budget_s
+        temp = temp0 * max(1.0 - elapsed_fraction, 1e-6)  # enfriamiento lineal
+
+        candidate = random_neighbor(S)
+        candidate_len = tour_length(candidate)
+        delta = candidate_len - s_len
+        accept_prob = math.exp(-delta / temp)
+        if delta < 0 or rng.random() <= accept_prob:
+            S, s_len = candidate, candidate_len
+
+        if candidate_len < best_len:
+            best, best_len = candidate, candidate_len
+
+    walk = [start]
+    legs = []
+    for a, b in zip(best, best[1:], strict=False):
+        path = path_to(parents[a], b)
+        for u, v in zip(path, path[1:], strict=False):
+            legs.append((u, v, G.edges[u, v]["length"]))
+            walk.append(v)
+    return Tour(walk=walk, legs=legs, total=sum(length for *_, length in legs))
