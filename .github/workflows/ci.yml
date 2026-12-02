@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: ruff
+        run: ruff check .
+
+      - name: pytest
+        run: pytest
+
+      - name: run.py sobre data/mini.txt
+        run: python run.py data/mini.txt --out /tmp/outputs
