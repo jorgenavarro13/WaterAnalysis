@@ -85,5 +85,58 @@ def save_pngs(report, out: Path, suffix: str) -> None:
     fig.savefig(out / f"{name}_{suffix}_a_red.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # TODO(Sylvie): b) sectores, fuentes y más lejanos (sector_colors), c) ruta con su total,
-    #               e) red expandida resaltando report.new_edges. Mismo patrón que (a).
+    # b) Sectores, fuentes y nodos más lejanos
+    if report.sectors is not None:
+        fig, ax = plt.subplots(figsize=(10, 7))
+        colors = sector_colors(report)
+        node_colors = [colors[n] for n in G.nodes]
+        closed = {tuple(sorted(e)) for e in report.closed}
+        edge_styles = ["dashed" if tuple(sorted(e)) in closed else "solid" for e in G.edges]
+        nx.draw_networkx(G, pos, ax=ax, node_color=node_colors, node_size=180, font_size=8,
+                         font_color="white", style=edge_styles, edge_color=MUTED,
+                         width=[1 + d["diameter"] / 100 for *_, d in G.edges(data=True)])
+        farthest = {s.farthest for s in report.sectors}
+        sources = {s.source for s in report.sectors}
+        nx.draw_networkx_nodes(G, pos, ax=ax, nodelist=list(farthest), node_size=250,
+                               node_color=[colors[n] for n in farthest], edgecolors=INK, linewidths=2)
+        nx.draw_networkx_nodes(G, pos, ax=ax, nodelist=list(sources), node_size=250,
+                               node_color=[colors[n] for n in sources], node_shape="s")
+        ax.set_title(f"{name} · sectores", loc="left")
+        ax.axis("off")
+        fig.savefig(out / f"{name}_{suffix}_b_sectores.png", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+
+        # c) Ruta de muestreo
+        if report.tour is not None:
+            fig, ax = plt.subplots(figsize=(10, 7))
+            nx.draw_networkx(G, pos, ax=ax, node_color=MUTED, node_size=180, font_size=8,
+                         font_color="white", edge_color=LINE,
+                         width=[1 + d["diameter"] / 100 for *_, d in G.edges(data=True)])
+            tour_edges = list(zip(report.tour.walk, report.tour.walk[1:], strict=False))
+            nx.draw_networkx_edges(G, pos, ax=ax, edgelist=tour_edges, edge_color=INK, width=3)
+            ax.set_title(f"{name} · ruta ({report.tour.total:.1f})", loc="left")
+            ax.axis("off")
+            fig.savefig(out / f"{name}_{suffix}_c_ruta.png", dpi=200, bbox_inches="tight")
+            plt.close(fig)
+
+            # e) Red expandida
+        if report.new_edges is not None:
+            fig, ax = plt.subplots(figsize=(10, 7))
+            nx.draw_networkx(G, pos, ax=ax, node_color=MUTED, node_size=180, font_size=8,
+                         font_color="white", edge_color=MUTED,
+                         width=[1 + d["diameter"] / 100 for *_, d in G.edges(data=True)])
+            new_nodes = [n for n, _, _ in report.new_edges]
+            new_edge_list = [(n, c) for n, c, _ in report.new_edges]
+            nx.draw_networkx_nodes(G, pos, ax=ax, nodelist=new_nodes, node_size=250,
+                               node_color=SECTOR_COLORS[1], edgecolors=INK, linewidths=2)
+            nx.draw_networkx_edges(G, pos, ax=ax, edgelist=new_edge_list, edge_color=SECTOR_COLORS[1], width=3)
+            ax.set_title(f"{name} · expansión ({len(new_nodes)} nodos nuevos)", loc="left")
+            ax.axis("off")
+            fig.savefig(out / f"{name}_{suffix}_e_expansion.png", dpi=200, bbox_inches="tight")
+            plt.close(fig)
+
+
+
+    
+
+    
