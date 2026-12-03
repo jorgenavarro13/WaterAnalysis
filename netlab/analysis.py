@@ -7,11 +7,12 @@ su nombre en Report.pending: nada truena y cada pieza aparece al mergearse.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import networkx as nx
 
-from netlab.algorithms import Tour, all_pairs, max_flow, solve_tour
+from netlab.algorithms import Tour, all_pairs, dijkstra, max_flow, path_to, solve_tour
 
 
 @dataclass
@@ -46,7 +47,13 @@ class Report:
 
 def add_lengths(G: nx.Graph) -> nx.Graph:
     """Punto 2. Copia de G con G.edges[u,v]['length'] euclidiana.  DUEÑA: Nicté."""
-    raise NotImplementedError("add_lengths: pendiente (Nicté)")
+    measured=G.copy()
+
+    for u,v in measured.edges:
+        start,end=measured.nodes[u],measured.nodes[v]
+        measured.edges[u,v]["length"]=math.hypot(end["x"]-start["x"],end["y"]-start["y"])
+
+    return measured
 
 
 def sectorize(G: nx.Graph) -> tuple[list[Sector], list[tuple[int, int]]]:
@@ -56,7 +63,33 @@ def sectorize(G: nx.Graph) -> tuple[list[Sector], list[tuple[int, int]]]:
     extremos en sectores distintos, como (menor, mayor). Sectores ordenados por
     fuente y nodos ordenados por id.
     """
-    raise NotImplementedError("sectorize: pendiente (Nicté)")
+    sources=sorted(node for node,data in G.nodes(data=True) if data.get("source",False))
+
+    if not sources:
+        raise ValueError("No se puede sectorizar una red sin fuentes")
+    
+    distances,parents,owners=dijkstra(G,sources)
+    unreachable=sorted(set(G.nodes)-set(distances))
+
+    if unreachable:
+        raise ValueError(f"Nodos sin conexión a una fuente: {unreachable}")
+
+    sectors=[]
+
+    for source in sources:
+        nodes=sorted(node for node,owner in owners.items() if owner==source)
+        if not nodes:
+            continue
+        farthest=min(nodes,key=lambda node:(-distances[node],node))
+        sectors.append(Sector(source,nodes,farthest,distances[farthest],path_to(parents,farthest)))
+
+    closed=sorted(
+        (min(u,v),max(u,v))
+        for u,v in G.edges
+        if owners[u]!=owners[v]
+    )
+
+    return sectors,closed
 
 
 def sector_flows(G: nx.Graph, sectors: list[Sector], closed: list) -> list[Flow]:
@@ -81,7 +114,35 @@ def expand(G: nx.Graph) -> tuple[nx.Graph, list[tuple[int, int, float]]]:
     al nodo existente más cercano que NO sea fuente, con su diámetro y longitud.
     Regresa (copia expandida con new_nodes vacío, [(nuevo, conectado_a, longitud)]).
     """
-    raise NotImplementedError("expand: pendiente (Nicté)")
+    expanded=G.copy()
+    newEdges=[]
+    pendingNodes=list(G.graph.get("new_nodes",[]))
+
+    for x,y,diameter in pendingNodes:
+        x,y,diameter=float(x),float(y),float(diameter)
+
+        if not all(math.isfinite(value) for value in (x,y,diameter)) or diameter<0:
+            raise ValueError(f"Datos inválidos para el nodo nuevo {(x,y,diameter)}")
+        candidates=[node for node,data in expanded.nodes(data=True) if not data.get("source",False)]
+        
+        if not candidates:
+            raise ValueError("No hay nodos no fuente a los que conectar la expansión")
+        
+        newNode=max(expanded.nodes,default=0)+1
+
+        connectedTo=min(
+            candidates,
+            key=lambda node:(math.hypot(expanded.nodes[node]["x"]-x,expanded.nodes[node]["y"]-y),node),
+        )
+
+        length=math.hypot(expanded.nodes[connectedTo]["x"]-x,expanded.nodes[connectedTo]["y"]-y)
+        expanded.add_node(newNode,x=x,y=y,source=False)
+        expanded.add_edge(newNode,connectedTo,diameter=diameter,length=length)
+        newEdges.append((newNode,connectedTo,length))
+
+    expanded.graph["new_nodes"]=[]
+
+    return expanded,newEdges
 
 
 def rank_offices(G: nx.Graph, dist: dict) -> tuple[list, list]:
