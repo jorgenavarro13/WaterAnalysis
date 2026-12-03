@@ -61,8 +61,59 @@ def render_report(report) -> str:
         lines.append(f"{min(u, v):>6} {max(u, v):>6} {d['diameter']:>10g} {length}")
     lines.append("")
 
-    # TODO(Sylvie): reemplazar cada pendiente con su tabla, como el punto 2.
-    for n, title in [(3, "Sectorización"), (4, "Frescura del agua"), (5, "Flujo máximo por sector"),
-                     (6, "Ruta de muestreo"), (7, "Expansión y oficina")]:
-        lines += [rule, f"PUNTO {n} · {title.upper()}", "PENDIENTE", rule, ""]
+    # Punto 3 sectorizacion
+    lines += [rule, "PUNTO 3 · SECTORIZACIÓN", rule]
+    if report.sectors is not None:
+        for s in report.sectors:
+            lines.append(f"  Fuente {s.source}: nodos {s.nodes}")
+        lines.append(f"  Tuberías cerradas: {report.closed}")
+    else:
+        lines.append("Pendiente")
+    lines.append("")
+
+    # Punto 4 frescura del agua
+    lines += [rule, "PUNTO 4 · FRESCURA DEL AGUA", rule]
+    if report.sectors is not None:
+        for s in report.sectors:
+            lines.append(f"  Sector {s.source}: más lejano = nodo {s.farthest}, "
+                         f"distancia = {s.distance:.3f}, camino = {s.path}")
+    else:
+        lines.append("Pendiente")
+    lines.append("")
+
+    # Punto 5 flujo máximo por sector
+    lines += [rule, "PUNTO 5 · FLUJO MÁXIMO POR SECTOR", rule]
+    if report.flows is not None:
+        for f in report.flows:
+            lines.append(f"  {f.source} → {f.sink}: flujo = {f.value:.3f}")
+            for u, v, used, cap in f.usage:
+                lines.append(f"    {u:>4} → {v:<4}  {used:8.3f} de {cap:g}")
+    else:
+        lines.append("Pendiente")
+    lines.append("")
+
+    # Punto 6 ruta de muestreo
+    lines += [rule, "PUNTO 6 · RUTA DE MUESTREO", rule]
+    if report.tour is not None:
+        lines.append(f"  Recorrido: {' → '.join(str(n) for n in report.tour.walk)}")
+        lines.append(f"  Distancia total: {report.tour.total:.3f}")
+    else:
+        lines.append("Pendiente")
+    lines.append("")
+
+    # Punto 7 expansión y oficina
+    lines += [rule, "PUNTO 7 · EXPANSIÓN Y OFICINA", rule]
+    if report.office is not None:
+        median, center = report.office
+        lines.append(f"  {'Nodo':>6} {'Mediana':>10} {'Centro':>10}")
+        for (nm, sm), (_nc, sc) in zip(median, center, strict=False):
+            lines.append(f"  {nm:>6} {sm:>10.3f} {sc:>10.3f}")
+    if report.new_edges is not None:
+        lines.append("  Nodos nuevos:")
+        for new, connected, length in report.new_edges:
+            lines.append(f"    {new} → {connected} (longitud {length:.3f})")
+    if report.office is None and report.new_edges is None:
+        lines.append("Pendiente")
+    lines.append("")
+
     return "\n".join(lines)

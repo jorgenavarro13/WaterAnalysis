@@ -91,7 +91,9 @@ def rank_offices(G: nx.Graph, dist: dict) -> tuple[list, list]:
     mediana (menor SUMA de distancias) y centro (menor distancia MÁXIMA).
     Regresa dos listas [(nodo, puntaje)] de mejor a peor; empates: id menor primero.
     """
-    raise NotImplementedError("rank_offices: pendiente (Sylvie)")
+    median = sorted([(n, sum(dist[n].values())) for n in dist], key=lambda x: (x[1], x[0]))
+    center = sorted([(n, max(dist[n].values())) for n in dist], key=lambda x: (x[1], x[0]))
+    return median, center
 
 
 def _step(report: Report, name: str, fn, *args):
