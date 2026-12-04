@@ -9,6 +9,7 @@ import random
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from queue import PriorityQueue
 
 import networkx as nx
 
@@ -20,10 +21,56 @@ def dijkstra(G: nx.Graph, sources, weight: str = "length") -> tuple[dict, dict, 
         dist[n]   distancia mínima a la fuente más cercana
         parent[n] nodo anterior en ese camino (None en las fuentes)
         owner[n]  fuente que alcanzó a n
-    Reglas: usar heapq; si dos fuentes empatan en distancia, gana la de id menor.
+    Reglas: usar PriorityQueue; si dos fuentes empatan en distancia, gana la de id menor.
     Referencia: AlgoritmosAvanzadosValentina/Dijkstra.cpp. O((V + E) log V).
     """
-    raise NotImplementedError("dijkstra: pendiente (Nicté)")
+    sourceNodes=sorted(set(sources))
+
+    if not sourceNodes:
+        raise ValueError("Dijkstra requiere al menos una fuente")
+    missingSources=[source for source in sourceNodes if source not in G]
+
+    if missingSources:
+        raise ValueError(f"Fuentes que no existen en el grafo: {missingSources}")
+
+    weights={}
+
+    for u,v,data in G.edges(data=True):
+        
+        if weight not in data:
+            raise ValueError(f"La arista ({u}, {v}) no tiene el atributo {weight!r}")
+        edgeWeight=float(data[weight])
+
+        if not math.isfinite(edgeWeight) or edgeWeight<0:
+            raise ValueError(f"Peso inválido en la arista ({u}, {v}): {edgeWeight}")
+        
+        weights[(u,v)]=edgeWeight
+        weights[(v,u)]=edgeWeight
+
+    distances={source:0.0 for source in sourceNodes}
+    parents={source:None for source in sourceNodes}
+    owners={source:source for source in sourceNodes}
+    priority_queue=PriorityQueue()
+    for source in sourceNodes:
+        priority_queue.put((0.0,source,source))
+
+    while not priority_queue.empty():
+        distance,owner,node=priority_queue.get()
+
+        if distance!=distances.get(node) or owner!=owners.get(node):
+            continue
+        
+        for neighbor in G.adj[node]:
+            candidate=distance+weights[(node,neighbor)]
+            current=distances.get(neighbor,math.inf)
+            currentOwner=owners.get(neighbor)
+            if candidate<current or (candidate==current and owner<currentOwner):
+                distances[neighbor]=candidate
+                parents[neighbor]=node
+                owners[neighbor]=owner
+                priority_queue.put((candidate,owner,neighbor))
+
+    return distances,parents,owners
 
 
 def path_to(parent: dict, node) -> list:

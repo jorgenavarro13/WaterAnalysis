@@ -101,6 +101,12 @@ def test_dijkstra_empate_gana_fuente_menor():
     G.add_edge(1, 2, length=2.0)
     assert dijkstra(G, [2, 0])[2][1] == 0
 
+def test_dijkstra_rechaza_pesos_negativos():
+    G = nx.Graph()
+    G.add_edge(0, 1, length=-1)
+    with pytest.raises(ValueError, match="Peso inválido"):
+        dijkstra(G, [0])
+
 
 def test_dijkstra_igual_a_networkx(mini):
     for s in mini.nodes:

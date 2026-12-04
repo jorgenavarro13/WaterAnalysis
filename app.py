@@ -42,7 +42,7 @@ def pending(what: str) -> None:
 
 
 def table(rows: list, columns: list) -> None:
-    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, width="stretch")
+    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, use_container_width=True)
 
 
 # ------------------------------------------------------------- entrada y edición
@@ -108,7 +108,7 @@ def graph_key(G: nx.Graph) -> str:
 
 def lengths(r: Report) -> None:
     header(1, "Longitudes", "Cada tubería con su diámetro y su longitud euclidiana.")
-    st.plotly_chart(network_figure(r), width="stretch")
+    st.plotly_chart(network_figure(r), use_container_width=True)
     if "longitudes" in r.pending:
         return pending("longitudes")
     table([(u, v, d["diameter"], round(d["length"], 3)) for u, v, d in r.graph.edges(data=True)],
@@ -120,7 +120,7 @@ def sectors(r: Report) -> None:
     if r.sectors is None:
         return pending("sectores")
     stats({"Sectores": len(r.sectors), "Tuberías cerradas": len(r.closed)})
-    st.plotly_chart(network_figure(r, "sectors"), width="stretch")
+    st.plotly_chart(network_figure(r, "sectors"), use_container_width=True)
     table([(s.source, ", ".join(map(str, s.nodes)), s.farthest, round(s.distance, 3)) for s in r.sectors],
           ["Fuente", "Nodos", "Más lejano", "Distancia"])
 
@@ -139,7 +139,7 @@ def tour(r: Report) -> None:
     if r.tour is None:
         return pending("ruta")
     stats({"Longitud total": f"{r.tour.total:,.2f}", "Tramos": len(r.tour.legs)})
-    st.plotly_chart(network_figure(r, "tour"), width="stretch")
+    st.plotly_chart(network_figure(r, "tour"), use_container_width=True)
     html(f'<pre class="raw-box">{" → ".join(map(str, r.tour.walk))}</pre>')
 
 

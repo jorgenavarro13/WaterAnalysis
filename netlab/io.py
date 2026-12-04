@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import networkx as nx
@@ -36,7 +37,153 @@ def parse(text: str, name: str = "red") -> nx.Graph:
     [OFFICE]; el encabezado no coincide; una arista o la oficina apunta a un nodo
     que no existe.
     """
-    raise NotImplementedError("parse: pendiente (Nicté)")
+    aliases={
+        "NODES":"NODES",
+        "EDGES":"EDGES",
+        "OFFICE":"OFFICE",
+        "OFFICES":"OFFICE",
+        "NEW":"NEW",
+        "NEW NODES":"NEW",
+        "NEW OFFICE":"NEW OFFICE",
+    }
+    sections:dict[str,list[tuple[int,list[str]]]]={}
+    section=None
+    header=None
+
+    for lineNumber,rawLine in enumerate(text.splitlines(),start=1):
+        line=rawLine.strip()
+        if not line:
+            continue
+
+        if line.startswith("[") and line.endswith("]"):
+            label=" ".join(line[1:-1].upper().split())
+
+            if label not in aliases:
+                raise ValueError(f"Sección desconocida en línea {lineNumber}: {line}")
+            section=aliases[label]
+
+            if section in sections:
+                raise ValueError(f"Sección [{label}] repetida")
+            sections[section]=[]
+            continue
+
+        if section is None:
+
+            if header is not None:
+                raise ValueError(f"Contenido fuera de una sección en línea {lineNumber}")
+            fields=line.split()
+
+            if len(fields)!=2:
+                raise ValueError("El encabezado debe contener el número de nodos y aristas")
+            try:
+                header=(int(fields[0]),int(fields[1]))
+            except ValueError as exc:
+                raise ValueError("El encabezado debe contener conteos enteros") from exc
+            
+            if min(header)<0:
+                raise ValueError("El encabezado no puede tener conteos negativos")
+            continue
+
+        sections[section].append((lineNumber,line.split()))
+
+    if header is None:
+        raise ValueError("Falta el encabezado con el número de nodos y aristas")
+    
+    for required in ("NODES","EDGES","OFFICE"):
+        if required not in sections:
+            raise ValueError(f"Falta la sección [{required}]")
+
+    def rowValues(sectionName:str,expected:int)->list[tuple[int,list[str]]]:
+        rows=sections[sectionName]
+        for lineNumber,fields in rows:
+            if len(fields)!=expected:
+                raise ValueError(
+                    f"La sección [{sectionName}] requiere {expected} valores por fila "
+                    f"(línea {lineNumber})"
+                )
+            
+        return rows
+
+    nodeRows=rowValues("NODES",4)
+    edgeRows=rowValues("EDGES",3)
+
+    if len(nodeRows)!=header[0] or len(edgeRows)!=header[1]:
+        raise ValueError(
+            "El encabezado no coincide con las filas de [NODES] y [EDGES] "
+            f"({header[0]} nodos, {header[1]} aristas declarados)"
+        )
+    
+    if len(sections["OFFICE"])!=1 or len(sections["OFFICE"][0][1])!=1:
+        raise ValueError("[OFFICE] debe contener exactamente un id de nodo")
+
+    graph=nx.Graph(name=name,new_nodes=[],new_office=None)
+
+    for lineNumber,fields in nodeRows:
+        try:
+            node,x,y,source=int(fields[0]),float(fields[1]),float(fields[2]),int(fields[3])
+        except ValueError as exc:
+            raise ValueError(f"Datos de nodo inválidos en la línea {lineNumber}") from exc
+        
+        if node in graph:
+            raise ValueError(f"Id de nodo repetido en la línea {lineNumber}: {node}")
+        
+        if not math.isfinite(x) or not math.isfinite(y) or source not in (0,1):
+            raise ValueError(f"Coordenadas o indicador de fuente inválidos en la línea {lineNumber}")
+        graph.add_node(node,x=x,y=y,source=bool(source))
+
+    seenDiameters:dict[tuple[int,int],set[float]]={}
+
+    for lineNumber,fields in edgeRows:
+        try:
+            u,v,diameter=int(fields[0]),int(fields[1]),float(fields[2])
+        except ValueError as exc:
+            raise ValueError(f"Datos de arista inválidos en la línea {lineNumber}") from exc
+        
+        if u not in graph or v not in graph:
+            missing=u if u not in graph else v
+            raise ValueError(f"La arista de la línea {lineNumber} apunta al nodo inexistente {missing}")
+        
+        if not math.isfinite(diameter) or diameter<0:
+            raise ValueError(f"Diámetro inválido en la línea {lineNumber}")
+        
+        edge=(min(u,v),max(u,v))
+        diameters=seenDiameters.setdefault(edge,set())
+
+        if diameter not in diameters:
+            diameters.add(diameter)
+            graph.add_edge(*edge,diameter=math.fsum(diameters))
+
+    try:
+        office=int(sections["OFFICE"][0][1][0])
+    except ValueError as exc:
+        raise ValueError("El id de [OFFICE] debe ser un entero") from exc
+    
+    if office not in graph:
+        raise ValueError(f"[OFFICE] apunta al nodo inexistente {office}")
+    graph.graph["office"]=office
+
+    for lineNumber,fields in rowValues("NEW",3) if "NEW" in sections else []:
+        try:
+            x,y,diameter=map(float,fields)
+        except ValueError as exc:
+            raise ValueError(f"Datos de nodo nuevo inválidos en la línea {lineNumber}") from exc
+        if not all(math.isfinite(value) for value in (x,y,diameter)) or diameter<0:
+            raise ValueError(f"Coordenadas o diámetro inválidos en la línea {lineNumber}")
+        graph.graph["new_nodes"].append((x,y,diameter))
+
+    if "NEW OFFICE" in sections:
+        if len(sections["NEW OFFICE"])!=1 or len(sections["NEW OFFICE"][0][1])!=1:
+            raise ValueError("[NEW OFFICE] debe contener exactamente un id de nodo")
+        try:
+            newOffice=int(sections["NEW OFFICE"][0][1][0])
+        except ValueError as exc:
+            raise ValueError("El id de [NEW OFFICE] debe ser un entero") from exc
+        
+        if newOffice not in graph:
+            raise ValueError(f"[NEW OFFICE] apunta al nodo inexistente {newOffice}")
+        graph.graph["new_office"]=newOffice
+
+    return graph
 
 
 def read(path: str | Path) -> nx.Graph:
