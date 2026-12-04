@@ -25,7 +25,7 @@ header[data-testid="stHeader"] { background: transparent; }
 .credits { display: flex; align-items: center; gap: 16px; margin-top: 32px; }
 .credits-badge {
   flex-shrink: 0; width: 72px; height: 72px; border-radius: 50%;
-  background: conic-gradient(var(--base-a), var(--base-g), var(--base-c), var(--base-t), var(--base-a));
+  background: conic-gradient(#1e3a8a, #2563eb, #60a5fa, #93c5fd, #1e3a8a);
 }
 .credits p { margin: 0; font-size: 15px; line-height: 1.3; }
 
